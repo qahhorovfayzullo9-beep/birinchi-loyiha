@@ -1,0 +1,156 @@
+import asyncio
+
+from aiogram import Bot, Dispatcher, F
+from aiogram.filters import CommandStart
+from aiogram.types import (
+    Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton,
+    ReplyKeyboardMarkup, KeyboardButton, ReplyKeyboardRemove
+)
+
+import logging
+logging.basicConfig(level=logging.INFO)
+
+TOKEN = ""
+ADMINS = [7658017552]
+
+bot = Bot(token=TOKEN)
+dp = Dispatcher()
+users = {}
+
+Kurs = {
+    "kurs:python": "Python",
+    "kurs:russian": "Rus tili",
+    "kurs:english": "Ingliz tili",
+    "kurs:design": "Grafik dizayn",
+}
+Vaqtlar = {"vaqt:morning": "Ertalab", "vaqt:evening": "Kechqurun"}
+
+Kurs_Buttonlar = InlineKeyboardMarkup(
+    inline_keyboard=[
+        [
+            InlineKeyboardButton(text="Python", callback_data="kurs:python"),
+            InlineKeyboardButton(text="rus tili", callback_data="kurs:russian")
+        ],
+        [
+            InlineKeyboardButton(text="Ingliz tili", callback_data="kurs:english"),
+            InlineKeyboardButton(text="Grafik dizayn", callback_data="kurs:design")
+        ]
+    ]
+)
+
+Vaqt_Buttonlar = InlineKeyboardMarkup(
+    inline_keyboard=[
+        [InlineKeyboardButton(text="Ertalab", callback_data="vaqt:morning")],
+        [InlineKeyboardButton(text="Kechqurun", callback_data="vaqt:evening")]
+    ]
+)
+
+Telefon_Buttonlar = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="Kontaktni ulashish", request_contact=True)]
+    ],
+    resize_keyboard=True,
+    one_time_keyboard=True
+)
+
+
+@dp.message(CommandStart())
+async def start(message: Message):
+    await message.answer(
+        "Assalomu alaykum!\n"
+        "Botimizga xush kelibsiz!\n\n"
+        "Qaysi kursga qo‘shilmoqchisiz?",
+        reply_markup=Kurs_Buttonlar
+    )
+
+
+@dp.callback_query(F.data.startswith("kurs:"))
+async def kurs_tanlash(callback: CallbackQuery):
+    kurs = Kurs[callback.data]
+    await callback.message.answer(
+        f"{kurs} kursini tanladingiz!",
+        reply_markup=Vaqt_Buttonlar
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("vaqt:"))
+async def vaqt_tanlash(callback: CallbackQuery):
+    vaqt = Vaqtlar[callback.data]
+    users[callback.from_user.id] = {"vaqt": vaqt, "qadam": "ism"}
+    await callback.message.answer(
+        f"Tanlangan vaqt: {vaqt}\n\n"
+        "Endi shaxsiy ma'lumotlaringizni yuboring:\n\nIsm va Familiya"
+    )
+    await callback.answer()
+
+
+@dp.message()
+async def malumot(message: Message):
+    user_id = message.from_user.id
+
+    if user_id not in users:
+        return
+
+    qadam = users[user_id]["qadam"]
+
+    if qadam == "ism":
+        users[user_id]["ism"] = message.text
+        users[user_id]["qadam"] = "telefon"
+        await message.answer(
+            "Telefon raqamingizni yuboring yoki kontaktni ulashing:",
+            reply_markup=Telefon_Buttonlar
+        )
+
+    elif qadam == "telefon":
+        if message.contact:
+            users[user_id]["telefon"] = message.contact.phone_number
+        else:
+            users[user_id]["telefon"] = message.text
+        users[user_id]["qadam"] = "yosh"
+        await message.answer("Yoshingizni yuboring:", reply_markup=ReplyKeyboardRemove())
+
+    elif qadam == "yosh":
+        users[user_id]["yosh"] = message.text
+        users[user_id]["qadam"] = "tugadi"
+
+        await message.answer(
+            "Ma'lumotlaringiz qabul qilindi!\n"
+            "Tez orada siz bilan bog'lanamiz."
+        )
+
+        info = (
+            "YANGI O'quvchi\n\n"
+            f"Ism: {users[user_id]['ism']}\n"
+            f"Telefon: {users[user_id]['telefon']}\n"
+            f"Yosh: {users[user_id]['yosh']}\n"
+            f"Vaqt: {users[user_id]['vaqt']}\n"
+            f"Telegram ID: {user_id}"
+        )
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="Tasdiqlash", callback_data=f"agree:{user_id}")],
+                [InlineKeyboardButton(text="Bekor qilish", callback_data=f"disagree:{user_id}")]
+            ]
+        )
+        for chat_id in ADMINS:
+            await bot.send_message(chat_id, info, reply_markup=keyboard)
+
+
+@dp.callback_query(F.data.startswith("agree:"))
+async def agree(callback: CallbackQuery):
+    await callback.message.edit_reply_markup(reply_markup=None)
+    await callback.answer("Tasdiqlandi")
+
+
+@dp.callback_query(F.data.startswith("disagree"))
+async def disagree(callback: CallbackQuery):
+    await callback.message.edit_reply_markup(reply_markup=None)
+    await callback.answer("Bekor qilindi")
+
+
+async def main():
+    await dp.start_polling(bot)
+
+
+asyncio.run(main())
