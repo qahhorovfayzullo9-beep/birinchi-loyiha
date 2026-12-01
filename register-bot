@@ -10,7 +10,7 @@ from aiogram.types import (
 import logging
 logging.basicConfig(level=logging.INFO)
 
-TOKEN = ""
+TOKEN = "9179545283:AAEgfosbTYw6WkNCkyROYi2mRIfrmIkNt48"
 ADMINS = [7658017552]
 
 bot = Bot(token=TOKEN)
